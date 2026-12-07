@@ -103,6 +103,20 @@ Consome a API de integração do CRM (`{baseUrl}/api/integration/...`). Usa a cr
 |---|---|---|
 | Listar | GET | `/api/integration/user/list` |
 
+#### Notas e comportamento do CRM
+
+Conferido no código do `chatlabs-crm-api` (branches `dev` e `production`). A `production` é mais antiga que a `dev`; onde diferem, está indicado.
+
+- **Listar por Contato:** é a única listagem de card que filtra por contato (`contact_id` / `contact_ids`), e só na `dev`. Na `production`, `chatlabs/card/list` e `card/list` exigem `column_id`.
+- **Obter / Listar:** as rotas genéricas `card/load/:id` e `card/list` já devolvem `external_data` (e, portanto, `external_data.chat_id`). Não há operação separada para a rota `chatlabs/card/load/:id`.
+- **Criar para Contato:** `title`, `column_id`, `order` e `contact_id` são enviados sempre (`order` com default 0). O `tenant_id` vem do header `tenant-token`; o campo **ID do Tenant** é opcional e é ignorado pelas versões novas do CRM. A rota `chatlabs/card/store` **não existe na `production`** (comentada em `routes/integration.php`).
+- **Mover por Contato:** só move cards ligados ao contato pelo fluxo do bot (contato órfão ou `lead_id`). Para card criado via REST, use **Atualizar** com `column_id`.
+- **Contato > Criar:** o campo opcional **ID do Contato** envia `id`, que vira o ID do contato no CRM e, se **ID de Integração** estiver vazio, também o `integration_id` (só na `dev`).
+- **Paginação:**
+  - Com paginação: Contato, Empresa e Usuário (`per_page`, `page`) e Etiqueta de Card (`per_page`, `cursor`, só na `dev`).
+  - Sem paginação: Card (Listar e Listar por Contato), Comentário, Tarefa e Funil devolvem tudo em uma resposta.
+- **Só na `dev`:** Comentário de Card, Tarefa de Card e `chatlabs/card/store` não existem na `production`.
+
 ---
 
 ### Chatlabs Trigger (node de gatilho)
@@ -120,7 +134,7 @@ Configure a credencial **Chatlabs API** com:
 
 Configure a credencial **Chatlabs CRM API** com:
 
-- **Base URL** — URL base da API do CRM
+- **Base URL** — URL base da API do CRM, **sem `/api` no final** (ex: `https://crm.exemplo.com.br`). O node acrescenta `/api/integration/...`
 - **Tenant Token** — token da empresa no CRM (header `tenant-token`)
 - **System Token** — opcional; enviado no header `system-token` quando preenchido
 
