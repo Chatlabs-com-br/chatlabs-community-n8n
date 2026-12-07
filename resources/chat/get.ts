@@ -12,6 +12,15 @@ export const fields: INodeProperties[] = [
     default: "",
     description: "ID do chat",
   },
+  {
+    displayName: "Incluir Dados do WhatsApp",
+    name: "includeWhatsappInformation",
+    type: "boolean",
+    displayOptions: { show: { resource: ["chat"], operation: ["get"] } },
+    default: false,
+    description:
+      "Envia o header whatsapp-information: true para a resposta incluir whatsappInformation (telefone da empresa). Só vale para chats do canal WhatsApp",
+  },
 ];
 
 export async function execute(
@@ -21,10 +30,13 @@ export async function execute(
   headers: Record<string, string>,
 ): Promise<IDataObject> {
   const id = context.getNodeParameter("chatId", i) as string;
+  const headersWithWhatsapp = context.getNodeParameter("includeWhatsappInformation", i, false) as boolean
+    ? { ...headers, "whatsapp-information": "true" }
+    : headers;
   return context.helpers.httpRequest({
     method: "GET",
     url: `${baseUrl}/api/chat/${id}`,
-    headers,
+    headers: headersWithWhatsapp,
     json: true,
   });
 }

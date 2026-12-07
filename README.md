@@ -24,8 +24,8 @@ Node principal com suporte a 6 recursos e suas respectivas operações:
 #### Chat
 | Operação | Método | Endpoint |
 |---|---|---|
-| Listar | GET | `/api/chat` |
-| Obter por ID | GET | `/api/chat/:id` |
+| Listar | GET | `/api/chat` (opção "Incluir Dados do WhatsApp" envia o header `whatsapp-information: true` e traz `whatsappInformation` na resposta) |
+| Obter por ID | GET | `/api/chat/:id` (mesma opção "Incluir Dados do WhatsApp") |
 | Listar Mensagens | GET | `/api/chat/:id/messages` |
 | Enviar Mensagem | POST | `/api/chat/:id/message` |
 | Enviar Template | POST | `/api/send-message` (`type: WHATSAPP_TEMPLATE`, inicia conversa com template aprovado; com "Enviar Arquivo" manda o arquivo do cabeçalho em multipart; "Detalhes do Pedido" preenche `orderDetails`, obrigatório em template com botão `ORDER_DETAILS`) |
