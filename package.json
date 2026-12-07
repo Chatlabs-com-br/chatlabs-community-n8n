@@ -35,12 +35,10 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "n8n-workflow": "^2.13.0",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
-  },
-  "dependencies": {
-    "n8n-workflow": "^2.13.0"
   }
 }
