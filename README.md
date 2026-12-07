@@ -66,6 +66,59 @@ Node principal com suporte a 6 recursos e suas respectivas operações:
 
 Inicia um fluxo quando o Chatlabs dispara um evento via **Bot Action**. Expõe um webhook no caminho `chatlabs-trigger` que deve ser configurado como URL de destino na Bot Action do Chatlabs.
 
+### Chatlabs CRM (node de ação)
+
+Consome a **API pública de integrações do CRM** (serviço `chatlabs-crm-integrations`, doc em <https://integrations-crm.chatlabs.com.br/docs>). Todas as rotas ficam em `{baseUrl}/api/...` e exigem os headers `system-token` e `tenant-token`, enviados pela credencial.
+
+Comportamento comum:
+
+- A API responde `{ "status": 200, "body": ... }`. O node devolve só o `body`.
+- Se `status` vier `>= 400` no corpo (a API pode responder HTTP 200 com `status` 422), o node falha com a mensagem da API.
+- Listagens que devolvem array viram **um item por elemento**, com `pairedItem`.
+- Telefones precisam do formato internacional com `+` (ex.: `+5511999998888`).
+- Fora do escopo: rotas `*/sync`, `agiuz-contact/{id}/add-tag|remove-tag`, `generate-auth-token` e `system/list`.
+
+| Recurso | Operação | Método | Rota |
+|---|---|---|---|
+| Card (Negociação) | Listar (`column_id` obrigatório) | GET | `/api/agiuz-card/list` |
+| | Listar Completo | GET | `/api/agiuz-card/list-full` |
+| | Obter | GET | `/api/agiuz-card/load/{id}` |
+| | Criar | POST | `/api/agiuz-card/store` |
+| | Atualizar | PUT | `/api/agiuz-card/update/{id}` |
+| | Mover | PUT | `/api/agiuz-card/move/{id}` |
+| Card Chatlabs (por telefone) | Listar | GET | `/api/chatlabs/agiuz-card/list` |
+| | Obter | GET | `/api/chatlabs/agiuz-card/load/{id}` |
+| | Criar | POST | `/api/chatlabs/agiuz-card/store` |
+| | Atualizar | PUT | `/api/chatlabs/agiuz-card/update/{id}` |
+| | Mover | PUT | `/api/chatlabs/agiuz-card/move` |
+| Comentário de Card | Listar / Criar | GET / POST | `/api/agiuz-card-comment/list` · `/store` |
+| Tarefa de Card | Listar / Criar | GET / POST | `/api/agiuz-card-task/list` · `/store` |
+| Cliente (Empresa) | Listar / Obter / Criar / Atualizar / Excluir | GET / POST / PUT / DELETE | `/api/agiuz-client/list` · `load/{id}` · `store` · `update/{id}` · `delete/{id}` |
+| Contato | Listar / Obter / Criar / Atualizar / Excluir | GET / POST / PUT / DELETE | `/api/agiuz-contact/...` (mesmo padrão) |
+| Etiqueta de Cliente | Listar / Obter / Criar / Atualizar / Excluir | GET / POST / PUT / DELETE | `/api/agiuz-tag/...` |
+| Etiqueta de CRM (Card) | Listar / Obter / Criar / Atualizar / Excluir | GET / POST / PUT / DELETE | `/api/agiuz-crm-tag/...` |
+| Campo Personalizado | Listar | GET | `/api/agiuz-custom-field/list` |
+| Motivo de Perda | Listar | GET | `/api/agiuz-loss-reason/list` |
+| Pesquisa de Empresa | Pesquisar / Obter (CNPJ) | GET | `/api/agiuz-company-search/list` · `load/{id}` |
+| Usuário | Listar | GET | `/api/agiuz-user/list` |
+| Workspace (Funil) | Listar | GET | `/api/agiuz-workspace/list` |
+
+#### Card > Criar (`POST /api/agiuz-card/store`)
+
+- Obrigatórios: `title`, `column_id` (UUID) e `order` (o node envia 0 por padrão).
+- `tags` é **opcional** (`nullable|array`, UUIDs). Não é obrigatório.
+- `contacts[]`: cada item exige `name`; `cpf` (formatado, 14 caracteres, válido), `email`, `phone` (com `+` e DDI) e `responsability` são opcionais. Sem `lead_id`, o contato vira contato órfão ligado ao card; com `lead_id`, os contatos são vinculados a esse cliente. A resposta traz `orphan_contacts[]` (ou `lead.client_contacts[]`).
+- `external_data.chat_id`: campo "ID do Chat". A doc da API pede o `chat_id` para monitorar o atendente.
+- `custom_fields`: objeto `{ "<id do campo>": valor }`.
+
+#### Card > Atualizar
+
+Só os campos preenchidos são enviados. **Não muda o card de etapa**: o código do update não lê `column_id` nem `order`; para mudar de etapa use **Mover**.
+
+#### Card Chatlabs > Criar
+
+Acha o contato pelo `lead_contact_phone` ou cria um novo. Obrigatórios: `title`, `column_id`, `lead_contact_phone`, `order`.
+
 ---
 
 ## Credenciais
@@ -74,6 +127,12 @@ Configure a credencial **Chatlabs API** com:
 
 - **API Key** — Bearer token gerado no painel do Chatlabs
 - **Base URL** — URL base da sua instância (ex: `https://app.chatlabs.com.br`)
+
+Configure a credencial **Chatlabs CRM API** (usada só pelo node Chatlabs CRM) com:
+
+- **Base URL** — `https://integrations-crm.chatlabs.com.br`, sem `/api` no final
+- **System Token** — obrigatório, enviado no header `system-token`
+- **Tenant Token** — obrigatório, enviado no header `tenant-token`
 
 ---
 
