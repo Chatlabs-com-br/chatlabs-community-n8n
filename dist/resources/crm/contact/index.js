@@ -29,7 +29,7 @@ const contactFieldOptions = [
         name: "integration_id",
         type: "string",
         default: "",
-        description: "ID do contato no sistema de origem",
+        description: "ID do contato no sistema de origem, gravado em integration_id. Para definir o ID do próprio contato no CRM, use o campo ID do Contato (opcional)",
     },
 ];
 exports.operationOptions = {
@@ -57,6 +57,14 @@ exports.fields = [
             show: { resource: [R], operation: ["get", "update", "delete"] },
         },
         default: "",
+    },
+    {
+        displayName: "ID do Contato (Opcional)",
+        name: "contactNewId",
+        type: "string",
+        displayOptions: { show: { resource: [R], operation: ["create"] } },
+        default: "",
+        description: "Enviado como id. Vira o ID do contato no CRM (se já existir, o contato é atualizado) e, se o ID de Integração estiver vazio, também o integration_id. Deixe vazio para o CRM gerar o ID",
     },
     {
         displayName: "Nome",
@@ -110,6 +118,9 @@ async function execute(context, i, operation, baseUrl, headers, headersJson) {
             name: context.getNodeParameter("contactName", i),
         });
         if (operation === "create") {
+            const newId = context.getNodeParameter("contactNewId", i, "");
+            if (newId)
+                body.id = newId;
             return context.helpers.httpRequest({
                 method: "POST",
                 url: `${baseUrl}${BASE}/store`,
