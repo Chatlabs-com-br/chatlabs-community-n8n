@@ -70,7 +70,7 @@ exports.operationOptions = {
             name: "Mover por Contato",
             value: "moveByContact",
             action: "Mover cards de um contato",
-            description: "Move os cards do contato da etapa de origem para a de destino",
+            description: "Só move cards ligados ao contato pelo fluxo do bot. Para cards criados via REST, use Atualizar com column_id",
         },
     ],
     default: "list",

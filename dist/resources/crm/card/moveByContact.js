@@ -6,6 +6,13 @@ const utils_1 = require("../utils");
 const show = { resource: ["card"], operation: ["moveByContact"] };
 exports.fields = [
     {
+        displayName: "Atenção: só move cards ligados ao contato pelo fluxo do bot (contato órfão ou lead_id). Cards criados por REST retornam 422. Nesse caso, use a operação Atualizar com column_id.",
+        name: "cardMoveByContactNotice",
+        type: "notice",
+        displayOptions: { show },
+        default: "",
+    },
+    {
         displayName: "ID do Contato",
         name: "cardMoveByContactContactId",
         type: "string",
