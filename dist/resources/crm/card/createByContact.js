@@ -32,6 +32,15 @@ exports.fields = [
         description: "UUID da coluna do funil. Use Funil > Listar para obter.",
     },
     {
+        displayName: "Ordem",
+        name: "cardByContactOrder",
+        type: "number",
+        required: true,
+        displayOptions: { show },
+        default: 0,
+        description: "Posição do card na etapa. O CRM usa 0 quando não informado",
+    },
+    {
         displayName: "Campos Adicionais",
         name: "cardByContactAdditional",
         type: "collection",
@@ -72,7 +81,13 @@ exports.fields = [
             },
             { displayName: "ID da Origem do Lead", name: "lead_origin_id", type: "string", default: "" },
             { displayName: "ID da Empresa (Lead)", name: "lead_id", type: "string", default: "" },
-            { displayName: "Ordem", name: "order", type: "number", default: 0 },
+            {
+                displayName: "ID do Tenant",
+                name: "tenant_id",
+                type: "string",
+                default: "",
+                description: "Opcional. Versões novas do CRM pegam o tenant do header tenant-token e ignoram este campo do body. Útil só se o CRM for mais antigo e responder 422 exigindo tenant_id",
+            },
             {
                 displayName: "IDs das Etiquetas",
                 name: "tags",
@@ -90,6 +105,7 @@ async function execute(context, i, baseUrl, headersJson) {
         contact_id: context.getNodeParameter("cardByContactContactId", i),
         title: context.getNodeParameter("cardByContactTitle", i),
         column_id: context.getNodeParameter("cardByContactColumnId", i),
+        order: context.getNodeParameter("cardByContactOrder", i),
     });
     if (tags !== undefined)
         body.tags = (0, utils_1.csv)(tags);

@@ -42,8 +42,10 @@ export const fields: INodeProperties[] = [
     displayName: "Ordem",
     name: "cardMoveByContactOrder",
     type: "number",
+    required: true,
     displayOptions: { show },
     default: 0,
+    description: "O CRM usa 0 quando não informado",
   },
 ];
 

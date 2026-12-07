@@ -42,8 +42,10 @@ exports.fields = [
         displayName: "Ordem",
         name: "cardMoveByContactOrder",
         type: "number",
+        required: true,
         displayOptions: { show },
         default: 0,
+        description: "O CRM usa 0 quando não informado",
     },
 ];
 async function execute(context, i, baseUrl, headersJson) {
