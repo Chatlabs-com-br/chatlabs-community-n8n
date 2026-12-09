@@ -18,6 +18,7 @@
   ],
   "main": "dist/index.js",
   "scripts": {
+    "test": "tsc -p tsconfig.test.json && node --test .test-build/resources/whatsappFlowCrypto/crypto.test.js",
     "build": "tsc --project tsconfig.json && cp chatlabs.png dist/chatlabs.png",
     "dev": "tsc --project tsconfig.json --watch"
   },
@@ -35,6 +36,7 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@types/node": "22",
     "n8n-workflow": "^2.13.0",
     "typescript": "^5.9.3"
   },
