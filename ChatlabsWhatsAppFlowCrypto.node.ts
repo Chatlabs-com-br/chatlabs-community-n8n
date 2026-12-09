@@ -121,6 +121,7 @@ export class ChatlabsWhatsAppFlowCrypto implements INodeType {
         }
         throw new NodeOperationError(this.getNode(), "Erro interno ao processar a requisição do WhatsApp Flow", {
           itemIndex: i,
+          description: "Confira o Raw Body do Webhook, a assinatura e os campos Request Envelope e Response Data.",
         });
       }
     }

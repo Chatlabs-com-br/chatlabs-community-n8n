@@ -88,6 +88,7 @@ test("Erro inesperado sem continueOnFail lança NodeOperationError sem a mensage
   await assert.rejects(run(context), (error: Error) => {
     assert.ok(error instanceof NodeOperationError);
     assert.equal(error.message.includes("vazamento-de-envelope"), false);
+    assert.ok((error as { description?: string }).description?.includes("Raw Body"));
     return true;
   });
 });
