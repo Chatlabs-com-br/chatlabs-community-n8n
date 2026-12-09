@@ -4,6 +4,7 @@ import {
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
+  NodeOperationError,
 } from "n8n-workflow";
 
 import { FlowCredential, decryptRequest, encryptResponse } from "./resources/whatsappFlowCrypto/crypto";
@@ -109,26 +110,47 @@ export class ChatlabsWhatsAppFlowCrypto implements INodeType {
     const output: INodeExecutionData[] = [];
 
     for (let i = 0; i < items.length; i++) {
-      const credential = (await this.getCredentials("chatlabsWhatsAppFlowCryptoApi", i)) as unknown as FlowCredential;
-      const operation = this.getNodeParameter("operation", i) as string;
-
-      const result =
-        operation === "encryptResponse"
-          ? encryptResponse({
-              envelope: asJsonValue(this.getNodeParameter("requestEnvelope", i)),
-              response: asJsonValue(this.getNodeParameter("responseData", i)),
-              status: Number(this.getNodeParameter("responseStatus", i)),
-              credential,
-            })
-          : decryptRequest({
-              rawBody: await this.helpers.getBinaryDataBuffer(i, this.getNodeParameter("rawBodyProperty", i) as string),
-              signatureHeader: this.getNodeParameter("signatureHeader", i),
-              credential,
-            });
-
-      output.push({ json: result as unknown as IDataObject, pairedItem: { item: i } });
+      try {
+        const result = await processItem(this, items, i);
+        output.push({ json: result as unknown as IDataObject, pairedItem: { item: i } });
+      } catch {
+        // Erro não previsto: não expõe a mensagem original (pode conter o envelope).
+        if (this.continueOnFail()) {
+          output.push({ json: { ok: false, httpStatus: 500, errorCode: "NODE_ERROR" }, pairedItem: { item: i } });
+          continue;
+        }
+        throw new NodeOperationError(this.getNode(), "Erro interno ao processar a requisição do WhatsApp Flow", {
+          itemIndex: i,
+        });
+      }
     }
 
     return [output];
   }
 }
+
+async function processItem(ctx: IExecuteFunctions, items: INodeExecutionData[], i: number): Promise<unknown> {
+  const credential = (await ctx.getCredentials("chatlabsWhatsAppFlowCryptoApi", i)) as unknown as FlowCredential;
+  const operation = ctx.getNodeParameter("operation", i) as string;
+
+  if (operation === "encryptResponse") {
+    return encryptResponse({
+      envelope: asJsonValue(ctx.getNodeParameter("requestEnvelope", i)),
+      response: asJsonValue(ctx.getNodeParameter("responseData", i)),
+      status: Number(ctx.getNodeParameter("responseStatus", i)),
+      credential,
+    });
+  }
+
+  const rawBodyProperty = ctx.getNodeParameter("rawBodyProperty", i) as string;
+  if (!items[i].binary?.[rawBodyProperty]) {
+    return { ok: false, httpStatus: 500, errorCode: "RAW_BODY_MISSING" };
+  }
+
+  return decryptRequest({
+    rawBody: await ctx.helpers.getBinaryDataBuffer(i, rawBodyProperty),
+    signatureHeader: ctx.getNodeParameter("signatureHeader", i),
+    credential,
+  });
+}
+

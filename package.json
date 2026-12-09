@@ -18,7 +18,7 @@
   ],
   "main": "dist/index.js",
   "scripts": {
-    "test": "tsc -p tsconfig.test.json && node --test .test-build/resources/whatsappFlowCrypto/crypto.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test .test-build/resources/whatsappFlowCrypto/crypto.test.js .test-build/resources/whatsappFlowCrypto/node.test.js",
     "build": "tsc --project tsconfig.json && cp chatlabs.png dist/chatlabs.png",
     "dev": "tsc --project tsconfig.json --watch"
   },
