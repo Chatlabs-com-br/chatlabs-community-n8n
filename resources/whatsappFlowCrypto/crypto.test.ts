@@ -26,6 +26,8 @@ const pkcs8 = pemPair({ type: "pkcs8", format: "pem" });
 const pkcs8Encrypted = pemPair({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: PASSPHRASE });
 const pkcs1 = pemPair({ type: "pkcs1", format: "pem" });
 const pkcs1Encrypted = pemPair({ type: "pkcs1", format: "pem", cipher: "aes-256-cbc", passphrase: PASSPHRASE });
+const pkcs1Des = pemPair({ type: "pkcs1", format: "pem", cipher: "des-ede3-cbc", passphrase: PASSPHRASE });
+const pkcs1Aes128 = pemPair({ type: "pkcs1", format: "pem", cipher: "aes-128-cbc", passphrase: PASSPHRASE });
 const otherPair = pemPair({ type: "pkcs8", format: "pem" });
 
 const credentialPkcs8: FlowCredential = { privateKey: pkcs8.privateKey, appSecret: APP_SECRET };
@@ -249,6 +251,7 @@ const pemFormats: Array<[string, (pem: string) => string]> = [
   ["\\n literal", (pem) => pem.replace(/\n/g, "\\n")],
   ["linha única com espaços", (pem) => pem.replace(/\n/g, " ")],
   ["linha única com \\n literal", (pem) => pem.replace(/\n/g, "\\n").replace(/^(-----BEGIN [^-]+-----)\\n/, "$1 ")],
+  ["quebras removidas sem separador", (pem) => pem.replace(/\n/g, "")],
 ];
 
 const pemKeys: Array<[string, { privateKey: string; publicKey: string; passphrase?: string }]> = [
@@ -256,6 +259,8 @@ const pemKeys: Array<[string, { privateKey: string; publicKey: string; passphras
   ["PKCS#8 com senha", { ...pkcs8Encrypted, passphrase: PASSPHRASE }],
   ["PKCS#1 sem senha", pkcs1],
   ["PKCS#1 com senha", { ...pkcs1Encrypted, passphrase: PASSPHRASE }],
+  ["PKCS#1 DES-EDE3-CBC", { ...pkcs1Des, passphrase: PASSPHRASE }],
+  ["PKCS#1 AES-128-CBC", { ...pkcs1Aes128, passphrase: PASSPHRASE }],
 ];
 
 for (const [keyName, pair] of pemKeys) {

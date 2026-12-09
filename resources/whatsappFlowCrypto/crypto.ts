@@ -191,10 +191,19 @@ function normalizePem(raw: string): string {
   let headers = "";
 
   // PKCS#1 cifrado traz cabeçalhos (Proc-Type / DEK-Info) antes do corpo base64.
-  const legacy = /^\s*Proc-Type:\s*(\S+)\s+DEK-Info:\s*(\S+)/.exec(inner);
+  // Pode vir sem separador (quebras removidas), então o IV é lido pelo tamanho do bloco:
+  // 8 bytes (16 hex) para DES, 16 bytes (32 hex) para AES.
+  const legacy = /^\s*Proc-Type:\s*4,ENCRYPTED\s*DEK-Info:\s*([A-Za-z0-9-]+),\s*/.exec(inner);
   if (legacy) {
-    headers = `Proc-Type: ${legacy[1]}\nDEK-Info: ${legacy[2]}\n\n`;
-    inner = inner.slice(legacy[0].length);
+    const cipher = legacy[1];
+    const ivHexLength = /^AES/i.test(cipher) ? 32 : 16;
+    const rest = inner.slice(legacy[0].length);
+    const iv = rest.slice(0, ivHexLength);
+    if (!/^[0-9A-Fa-f]+$/.test(iv) || iv.length !== ivHexLength) {
+      return raw;
+    }
+    headers = `Proc-Type: 4,ENCRYPTED\nDEK-Info: ${cipher},${iv}\n\n`;
+    inner = rest.slice(ivHexLength);
   }
 
   const lines = inner.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
