@@ -25,6 +25,7 @@ const pemPair = (privateKeyEncoding: object) =>
 const pkcs8 = pemPair({ type: "pkcs8", format: "pem" });
 const pkcs8Encrypted = pemPair({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: PASSPHRASE });
 const pkcs1 = pemPair({ type: "pkcs1", format: "pem" });
+const pkcs1Encrypted = pemPair({ type: "pkcs1", format: "pem", cipher: "aes-256-cbc", passphrase: PASSPHRASE });
 const otherPair = pemPair({ type: "pkcs8", format: "pem" });
 
 const credentialPkcs8: FlowCredential = { privateKey: pkcs8.privateKey, appSecret: APP_SECRET };
@@ -241,6 +242,41 @@ test("PEM com e sem senha (PKCS#8 e PKCS#1) funcionam", () => {
     assert.deepEqual(result.decryptedBody, payload, name);
   }
 });
+
+// Formatos que a UI do n8n pode entregar: quebras reais, \n literal ou tudo numa linha só.
+const pemFormats: Array<[string, (pem: string) => string]> = [
+  ["quebras reais", (pem) => pem],
+  ["\\n literal", (pem) => pem.replace(/\n/g, "\\n")],
+  ["linha única com espaços", (pem) => pem.replace(/\n/g, " ")],
+  ["linha única com \\n literal", (pem) => pem.replace(/\n/g, "\\n").replace(/^(-----BEGIN [^-]+-----)\\n/, "$1 ")],
+];
+
+const pemKeys: Array<[string, { privateKey: string; publicKey: string; passphrase?: string }]> = [
+  ["PKCS#8 sem senha", pkcs8],
+  ["PKCS#8 com senha", { ...pkcs8Encrypted, passphrase: PASSPHRASE }],
+  ["PKCS#1 sem senha", pkcs1],
+  ["PKCS#1 com senha", { ...pkcs1Encrypted, passphrase: PASSPHRASE }],
+];
+
+for (const [keyName, pair] of pemKeys) {
+  for (const [formatName, format] of pemFormats) {
+    test(`PEM ${keyName} em formato ${formatName} decifra`, () => {
+      const payload = { formato: formatName };
+      const req = buildRequest(payload, { publicKey: pair.publicKey });
+      const credential: FlowCredential = {
+        privateKey: format(pair.privateKey),
+        passphrase: pair.passphrase,
+        appSecret: APP_SECRET,
+      };
+
+      const result = decrypt(req, credential);
+
+      assert.equal(result.ok, true);
+      assert.equal(result.httpStatus, 200);
+      assert.deepEqual(result.decryptedBody, payload);
+    });
+  }
+}
 
 test("Senha da chave errada → 500 sem revelar a senha", () => {
   const req = buildRequest({ action: "ping" }, { publicKey: pkcs8Encrypted.publicKey });

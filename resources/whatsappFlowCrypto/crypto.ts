@@ -179,9 +179,31 @@ function decodeBase64(value: unknown): Buffer | null {
   return bytes.toString("base64") === value ? bytes : null;
 }
 
+// A UI de senha do n8n pode remover as quebras de linha ou deixar \n literal.
+// Reconstrói o PEM no formato canônico; se não achar um PEM, devolve o texto original.
+function normalizePem(raw: string): string {
+  const text = raw.replace(/\\n/g, "\n").replace(/\r\n?/g, "\n");
+  const match = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/.exec(text);
+  if (!match) return raw;
+
+  const label = match[1];
+  let inner = match[2];
+  let headers = "";
+
+  // PKCS#1 cifrado traz cabeçalhos (Proc-Type / DEK-Info) antes do corpo base64.
+  const legacy = /^\s*Proc-Type:\s*(\S+)\s+DEK-Info:\s*(\S+)/.exec(inner);
+  if (legacy) {
+    headers = `Proc-Type: ${legacy[1]}\nDEK-Info: ${legacy[2]}\n\n`;
+    inner = inner.slice(legacy[0].length);
+  }
+
+  const lines = inner.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
+  return `-----BEGIN ${label}-----\n${headers}${lines.join("\n")}\n-----END ${label}-----\n`;
+}
+
 function loadPrivateKey(credential: FlowCredential): KeyObject {
   const key = createPrivateKey({
-    key: credential.privateKey,
+    key: normalizePem(credential.privateKey),
     format: "pem",
     passphrase: credential.passphrase || undefined,
   });
