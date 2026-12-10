@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ChatlabsNodes = void 0;
 const n8n_workflow_1 = require("n8n-workflow");
 const attendant = __importStar(require("./resources/attendant"));
+const campaign = __importStar(require("./resources/campaign"));
 const channel = __importStar(require("./resources/channel"));
 const chat = __importStar(require("./resources/chat"));
 const client = __importStar(require("./resources/client"));
@@ -70,6 +71,7 @@ class ChatlabsNodes {
                     noDataExpression: true,
                     options: [
                         { name: "Atendente", value: "attendant" },
+                        { name: "Campanha", value: "campaign" },
                         { name: "Canal", value: "channel" },
                         { name: "Chat", value: "chat" },
                         { name: "Cliente", value: "client" },
@@ -79,12 +81,14 @@ class ChatlabsNodes {
                     default: "attendant",
                 },
                 attendant.operationOptions,
+                campaign.operationOptions,
                 channel.operationOptions,
                 chat.operationOptions,
                 client.operationOptions,
                 tag.operationOptions,
                 department.operationOptions,
                 ...attendant.fields,
+                ...campaign.fields,
                 ...channel.fields,
                 ...chat.fields,
                 ...client.fields,
@@ -112,6 +116,9 @@ class ChatlabsNodes {
                 if (resource === "attendant") {
                     responseData = await attendant.execute(this, i, operation, baseUrl, headers);
                 }
+                else if (resource === "campaign") {
+                    responseData = await campaign.execute(this, i, operation, baseUrl, headers);
+                }
                 else if (resource === "channel") {
                     responseData = await channel.execute(this, i, operation, baseUrl, headers);
                 }
@@ -130,7 +137,10 @@ class ChatlabsNodes {
                 else {
                     throw new Error(`Recurso desconhecido: ${resource}`);
                 }
-                returnData.push({ json: responseData, pairedItem: { item: i } });
+                const results = Array.isArray(responseData) ? responseData : [responseData];
+                for (const json of results) {
+                    returnData.push({ json, pairedItem: { item: i } });
+                }
             }
             catch (error) {
                 if (this.continueOnFail()) {

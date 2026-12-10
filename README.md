@@ -16,6 +16,22 @@ Node principal com suporte a 6 recursos e suas respectivas operações:
 | Listar | GET | `/api/attendant` |
 | Obter por ID | GET | `/api/attendant/:id` |
 
+#### Campanha
+| Operação | Método | Endpoint |
+|---|---|---|
+| Listar Envios | GET | `/reports/campaign-chats/csv` |
+
+Campos: **Slug da Empresa** (header `company-slug`, deve ser da empresa do token), **Data Inicial** e **Data Final** (`yyyy-mm-dd`, inclusivas; também aceita data ISO, `Date` ou `$now`/`$today`).
+
+- A credencial `chatlabsApi` precisa da permissão `read_dashboard`. Sem ela a API responde 403.
+- A rota devolve CSV, sem paginação. O node faz o parse e gera um item por envio. Período sem envios não gera item.
+- **Atenção à memória:** o CSV inteiro é baixado e convertido em itens na memória do n8n, sem paginação nem streaming. Intervalos longos podem estourar a memória da instância. Prefira intervalos curtos (por exemplo, um dia ou uma semana) e percorra períodos maiores em várias execuções.
+- **Datas:** qualquer valor com hora (texto ISO com ou sem fuso, `Date`, Luxon `DateTime` como `$now`) é convertido para o instante e vira o dia `yyyy-mm-dd` **no fuso do workflow n8n** (configuração do workflow, `getTimezone()`). Texto só com data (`yyyy-mm-dd`) passa direto. Ex.: `$now` às 22:30 em America/Sao_Paulo (01:30 UTC do dia seguinte) envia o dia local.
+- O node falha com erro claro se alguma linha do CSV tiver número de colunas diferente do cabeçalho ou se a API interromper a geração (marcador `---Error when generating csv file---`), em vez de devolver um relatório incompleto.
+- Saída: `campaign`, `template`, `senderPhone`, `protocol`, `contactName`, `phone`, `sendStatus` (código: `inQueue`, `started`, `finished`, `canceled`, `error`), `sendStatusLabel`, `sendError`, `errorCode`, `errorDescription`, `metaStatus` (`sent`, `delivered`, `read`, `failed`), `metaStatusLabel`, `metaStatusUpdatedAt`, `sentAt`.
+- Funciona com empresas em pt_BR, en_US e es_ES. `sentAt` vem sem fuso, no fuso do servidor.
+- Sem filtros no node: filtre por campanha, status ou erro no workflow.
+
 #### Canal
 | Operação | Método | Endpoint |
 |---|---|---|

@@ -6,6 +6,6 @@
     "declarationMap": false,
     "sourceMap": false
   },
-  "include": ["resources/whatsappFlowCrypto/**/*.ts"],
+  "include": ["resources/whatsappFlowCrypto/**/*.ts", "resources/campaign/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

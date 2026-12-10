@@ -1,4 +1,5 @@
 import {
+  IDataObject,
   IExecuteFunctions,
   INodeExecutionData,
   INodeType,
@@ -7,6 +8,7 @@ import {
 } from "n8n-workflow";
 
 import * as attendant from "./resources/attendant";
+import * as campaign from "./resources/campaign";
 import * as channel from "./resources/channel";
 import * as chat from "./resources/chat";
 import * as client from "./resources/client";
@@ -41,6 +43,7 @@ export class ChatlabsNodes implements INodeType {
         noDataExpression: true,
         options: [
           { name: "Atendente", value: "attendant" },
+          { name: "Campanha", value: "campaign" },
           { name: "Canal", value: "channel" },
           { name: "Chat", value: "chat" },
           { name: "Cliente", value: "client" },
@@ -50,12 +53,14 @@ export class ChatlabsNodes implements INodeType {
         default: "attendant",
       },
       attendant.operationOptions,
+      campaign.operationOptions,
       channel.operationOptions,
       chat.operationOptions,
       client.operationOptions,
       tag.operationOptions,
       department.operationOptions,
       ...attendant.fields,
+      ...campaign.fields,
       ...channel.fields,
       ...chat.fields,
       ...client.fields,
@@ -83,10 +88,18 @@ export class ChatlabsNodes implements INodeType {
       const operation = this.getNodeParameter("operation", i) as string;
 
       try {
-        let responseData: import("n8n-workflow").IDataObject;
+        let responseData: IDataObject | IDataObject[];
 
         if (resource === "attendant") {
           responseData = await attendant.execute(
+            this,
+            i,
+            operation,
+            baseUrl,
+            headers,
+          );
+        } else if (resource === "campaign") {
+          responseData = await campaign.execute(
             this,
             i,
             operation,
@@ -140,7 +153,10 @@ export class ChatlabsNodes implements INodeType {
           throw new Error(`Recurso desconhecido: ${resource}`);
         }
 
-        returnData.push({ json: responseData, pairedItem: { item: i } });
+        const results = Array.isArray(responseData) ? responseData : [responseData];
+        for (const json of results) {
+          returnData.push({ json, pairedItem: { item: i } });
+        }
       } catch (error) {
         if (this.continueOnFail()) {
           returnData.push({
