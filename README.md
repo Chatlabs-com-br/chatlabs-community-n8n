@@ -16,6 +16,19 @@ Node principal com suporte a 6 recursos e suas respectivas operações:
 | Listar | GET | `/api/attendant` |
 | Obter por ID | GET | `/api/attendant/:id` |
 
+#### Campanha
+| Operação | Método | Endpoint |
+|---|---|---|
+| Listar Envios | GET | `/reports/campaign-chats/csv` |
+
+Campos: **Slug da Empresa** (header `company-slug`, deve ser da empresa do token), **Data Inicial** e **Data Final** (`yyyy-mm-dd`, UTC, inclusivas; também aceita data ISO).
+
+- A credencial `chatlabsApi` precisa da permissão `read_dashboard`. Sem ela a API responde 403.
+- A rota devolve CSV, sem paginação. O node faz o parse e gera um item por envio. Intervalos grandes geram muitos itens, e período sem envios não gera item.
+- Saída: `campaign`, `template`, `senderPhone`, `protocol`, `contactName`, `phone`, `sendStatus` (código: `inQueue`, `started`, `finished`, `canceled`, `error`), `sendStatusLabel`, `sendError`, `errorCode`, `errorDescription`, `metaStatus` (`sent`, `delivered`, `read`, `failed`), `metaStatusLabel`, `metaStatusUpdatedAt`, `sentAt`.
+- Funciona com empresas em pt_BR, en_US e es_ES. `sentAt` vem sem fuso, no fuso do servidor.
+- Sem filtros no node: filtre por campanha, status ou erro no workflow.
+
 #### Canal
 | Operação | Método | Endpoint |
 |---|---|---|
