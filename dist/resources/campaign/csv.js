@@ -2,9 +2,17 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseCsv = parseCsv;
 exports.normalizeRows = normalizeRows;
+const n8n_workflow_1 = require("n8n-workflow");
+// Texto que a API escreve no corpo quando o stream do CSV falha no meio
+// (chatlabs-api-main: generic-export-csv-stream.use-case.ts).
+const STREAM_ERROR_MARKER = "---Error when generating csv file---";
 // Lê o CSV do relatório de campanhas: BOM opcional, separador ";", aspas com "" e
 // quebra de linha dentro de aspas. Linhas totalmente vazias são ignoradas.
-function parseCsv(text) {
+// Falha se o corpo contém o marcador de erro do stream (relatório incompleto).
+function parseCsv(text, node) {
+    if (text.includes(STREAM_ERROR_MARKER)) {
+        throw new n8n_workflow_1.NodeOperationError(node, `A API interrompeu a geração do CSV (marcador "${STREAM_ERROR_MARKER}" no corpo). O relatório está incompleto: tente um intervalo menor ou repita a execução.`);
+    }
     const input = text.replace(/^﻿/, "");
     const rows = [];
     let row = [];
@@ -162,14 +170,19 @@ const text = (value) => {
 };
 const digits = (value) => (value !== null && value !== void 0 ? value : "").replace(/\D/g, "");
 // Converte as linhas do CSV (a primeira é o cabeçalho) em itens normalizados.
-function normalizeRows(rows) {
+function normalizeRows(rows, node) {
     if (rows.length === 0)
         return [];
     const [header, ...lines] = rows;
     const language = findLanguage(header);
     if (!language) {
-        throw new Error(`Cabeçalho inesperado no relatório de campanhas. Recebido: ${header.join(";")}`);
+        throw new n8n_workflow_1.NodeOperationError(node, `Cabeçalho inesperado no relatório de campanhas. Recebido: ${header.join(";")}`);
     }
+    lines.forEach((line, n) => {
+        if (line.length !== header.length) {
+            throw new n8n_workflow_1.NodeOperationError(node, `CSV inválido: a linha ${n + 2} (contando o cabeçalho) tem ${line.length} colunas, mas o cabeçalho tem ${header.length}. O relatório pode estar truncado ou corrompido.`);
+        }
+    });
     const index = {};
     const names = header.map((name) => name.trim());
     for (const column of COLUMNS)

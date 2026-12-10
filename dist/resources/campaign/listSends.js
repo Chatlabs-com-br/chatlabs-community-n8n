@@ -35,13 +35,17 @@ exports.fields = [
         description: "Formato yyyy-mm-dd (UTC), inclusiva. Deve ser maior ou igual à data inicial",
     },
 ];
+// Datas Date e DateTime (Luxon) são convertidas para UTC e cortadas em yyyy-mm-dd, a mesma
+// regra do texto ISO com "Z". O fuso da instância n8n não influencia o dia enviado à API.
 function toDay(value, label) {
     let raw;
     if (value instanceof Date) {
         raw = Number.isNaN(value.getTime()) ? "" : value.toISOString();
     }
     else if (value && typeof value.toISO === "function") {
-        raw = String(value.toISO());
+        // Luxon DateTime: converte para UTC antes de cortar o dia (mesma regra do Date).
+        const dt = value;
+        raw = String((typeof dt.toUTC === "function" ? dt.toUTC() : dt).toISO());
     }
     else {
         raw = String(value !== null && value !== void 0 ? value : "").trim();
@@ -96,6 +100,7 @@ async function execute(context, i, baseUrl, headers) {
         throw error;
     }
     const body = Buffer.isBuffer(response) ? response.toString("utf8") : String(response !== null && response !== void 0 ? response : "");
-    return (0, csv_1.normalizeRows)((0, csv_1.parseCsv)(body));
+    const node = context.getNode();
+    return (0, csv_1.normalizeRows)((0, csv_1.parseCsv)(body, node), node);
 }
 //# sourceMappingURL=listSends.js.map
