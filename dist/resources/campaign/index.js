@@ -35,6 +35,7 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fields = exports.operationOptions = void 0;
 exports.execute = execute;
+const n8n_workflow_1 = require("n8n-workflow");
 const listSends = __importStar(require("./listSends"));
 exports.operationOptions = {
     displayName: "Operação",
@@ -55,6 +56,6 @@ exports.fields = [...listSends.fields];
 async function execute(context, i, operation, baseUrl, headers) {
     if (operation === "listSends")
         return listSends.execute(context, i, baseUrl, headers);
-    throw new Error(`Operação desconhecida: ${operation}`);
+    throw new n8n_workflow_1.NodeOperationError(context.getNode(), `Operação desconhecida: ${operation}`);
 }
 //# sourceMappingURL=index.js.map

@@ -62,6 +62,9 @@ function parseCsv(text, node) {
             field += char;
         }
     }
+    if (inQuotes) {
+        throw new n8n_workflow_1.NodeOperationError(node, "O CSV termina dentro de aspas não fechadas: o corpo foi cortado e o relatório está incompleto. Tente um intervalo menor ou repita a execução.");
+    }
     if (field !== "" || row.length > 0)
         endRow();
     return rows;
