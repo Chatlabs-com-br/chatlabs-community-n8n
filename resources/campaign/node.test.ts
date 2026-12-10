@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDataObject, IExecuteFunctions, INodeExecutionData } from "n8n-workflow";
+import { IDataObject, IExecuteFunctions, INodeExecutionData, NodeOperationError } from "n8n-workflow";
 
 import { ChatlabsNodes } from "../../ChatlabsNodes.node";
+import { execute as executeListSends } from "./listSends";
 
 const HEADER_PT =
   "Campanha;Modelo de Mensagem;Telefone de Envio;Protocolo;Contato;Telefone;Status Envio;Erro Envio;Código Erro;Descrição Erro;Status META;Última Atualização Status;Data Envio";
@@ -28,6 +29,7 @@ type FakeOptions = {
   continueOnFail?: boolean;
   calls?: Call[];
   baseUrl?: string;
+  timezone?: string;
 };
 
 function fakeContext(options: FakeOptions): IExecuteFunctions {
@@ -47,6 +49,7 @@ function fakeContext(options: FakeOptions): IExecuteFunctions {
       baseUrl: options.baseUrl ?? "https://api.chatlabs.io/",
     }),
     continueOnFail: () => options.continueOnFail ?? false,
+    getTimezone: () => options.timezone ?? "America/Sao_Paulo",
     getNode: () => ({ name: "Chatlabs", type: "chatlabsNodes", typeVersion: 1, position: [0, 0], parameters: {} }),
     helpers: {
       httpRequest: async (request: Call) => {
@@ -59,6 +62,9 @@ function fakeContext(options: FakeOptions): IExecuteFunctions {
 }
 
 const run = (context: IExecuteFunctions) => new ChatlabsNodes().execute.call(context);
+// O node envolve qualquer erro em NodeApiError; para checar o tipo original chama a operação direto.
+const runOperation = (context: IExecuteFunctions) =>
+  executeListSends(context, 0, "https://api.chatlabs.io", { Authorization: "Bearer tok123" });
 
 test("chama GET /reports/campaign-chats/csv com query e headers corretos", async () => {
   const calls: Call[] = [];
@@ -142,27 +148,71 @@ test("data como objeto Date é aceita", async () => {
   assert.equal(calls[0].qs.beginDate, "2026-12-09");
 });
 
-// Luxon DateTime falso: toISO() sai no fuso da instância; toUTC() converte para UTC.
-function fakeDateTime(utcIso: string, offsetHours: number) {
-  const local = new Date(new Date(utcIso).getTime() + offsetHours * 3600000);
-  const sign = offsetHours < 0 ? "-" : "+";
-  const hh = String(Math.abs(offsetHours)).padStart(2, "0");
-  const toISO = () => `${local.toISOString().slice(0, -1)}${sign}${hh}:00`;
-  return { toISO, toUTC: () => fakeDateTime(utcIso, 0), isLuxonDateTime: true };
+// Luxon DateTime falso: só precisa expor toJSDate() (o instante), como o DateTime real.
+function fakeDateTime(utcIso: string) {
+  return { toJSDate: () => new Date(utcIso), toISO: () => utcIso, isLuxonDateTime: true };
 }
 
-test("Date e DateTime do Luxon viram o mesmo dia UTC, mesmo com fuso da instância diferente", async () => {
-  // 2026-12-10 01:30 UTC = 2026-12-09 22:30 em UTC-3
-  const instant = "2026-12-10T01:30:00.000Z";
+async function daysFor(
+  begin: unknown,
+  timezone = "America/Sao_Paulo",
+): Promise<unknown> {
   const calls: Call[] = [];
   await run(
-    fakeContext({
-      calls,
-      parameters: { beginDate: new Date(instant), endDate: fakeDateTime(instant, -3) },
-      response: `${HEADER_PT}\n`,
-    }),
+    fakeContext({ calls, timezone, parameters: { beginDate: begin, endDate: "2026-12-31" }, response: `${HEADER_PT}\n` }),
   );
-  assert.deepEqual(calls[0].qs, { beginDate: "2026-12-10", endDate: "2026-12-10" });
+  return calls[0].qs.beginDate;
+}
+
+// 2026-12-10 01:30 UTC = 2026-12-09 22:30 em America/Sao_Paulo (UTC-3).
+const NEAR_MIDNIGHT = "2026-12-10T01:30:00.000Z";
+
+test("regra única: todo tipo de entrada do mesmo instante vira o dia no fuso do workflow", async () => {
+  const inputs: unknown[] = [
+    NEAR_MIDNIGHT,
+    "2026-12-09T22:30:00-03:00",
+    "2026-12-10T04:30:00+03:00",
+    new Date(NEAR_MIDNIGHT),
+    fakeDateTime(NEAR_MIDNIGHT),
+  ];
+  for (const input of inputs) {
+    assert.equal(await daysFor(input), "2026-12-09", `entrada ${String(input)}`);
+  }
+});
+
+test("$now perto da meia-noite em America/Sao_Paulo usa o dia local, não o UTC", async () => {
+  // $now como DateTime e como texto ISO com fuso (o que n8n gera ao converter para string).
+  assert.equal(await daysFor(fakeDateTime("2026-12-10T02:59:59.000Z")), "2026-12-09");
+  assert.equal(await daysFor(fakeDateTime("2026-12-10T03:00:00.000Z")), "2026-12-10");
+  assert.equal(await daysFor("2026-12-09T23:30:00.000-03:00"), "2026-12-09");
+});
+
+test("mesmo instante muda de dia conforme o fuso do workflow", async () => {
+  assert.equal(await daysFor(new Date(NEAR_MIDNIGHT), "UTC"), "2026-12-10");
+  assert.equal(await daysFor(new Date(NEAR_MIDNIGHT), "Asia/Tokyo"), "2026-12-10");
+  assert.equal(await daysFor(new Date("2026-12-10T20:00:00Z"), "Asia/Tokyo"), "2026-12-11");
+});
+
+test("texto yyyy-MM-dd passa direto, sem depender do fuso", async () => {
+  assert.equal(await daysFor("2026-12-09", "Asia/Tokyo"), "2026-12-09");
+  assert.equal(await daysFor("2026-12-09", "America/Sao_Paulo"), "2026-12-09");
+});
+
+test("texto com hora e sem fuso usa o dia escrito (relógio do workflow)", async () => {
+  assert.equal(await daysFor("2026-12-09T22:30:00", "America/Sao_Paulo"), "2026-12-09");
+});
+
+test("Date inválido e fuso inválido falham com NodeOperationError", async () => {
+  await assert.rejects(
+    runOperation(fakeContext({ parameters: { beginDate: new Date("x") }, response: "" })),
+    (e) => e instanceof NodeOperationError,
+  );
+  await assert.rejects(
+    runOperation(
+      fakeContext({ timezone: "Nao/Existe", parameters: { beginDate: new Date(NEAR_MIDNIGHT) }, response: "" }),
+    ),
+    (e) => e instanceof NodeOperationError && /Nao\/Existe/.test(e.message),
+  );
 });
 
 test("corpo com marcador de erro do stream falha com NodeOperationError", async () => {
@@ -226,6 +276,37 @@ test("401 vira mensagem sobre a API Key", async () => {
     run(fakeContext({ error: Object.assign(new Error("Unauthorized"), { httpCode: "401" }) })),
     /API Key/,
   );
+});
+
+test("401 e 403 são reconhecidos pelo fallback da mensagem (status code NNN)", async () => {
+  await assert.rejects(
+    runOperation(fakeContext({ error: new Error("Request failed with status code 401") })),
+    (e) => e instanceof NodeOperationError && /API Key/.test(e.message),
+  );
+  await assert.rejects(
+    runOperation(fakeContext({ error: new Error("Request failed with status code 403") })),
+    (e) => e instanceof NodeOperationError && /read_dashboard/.test(e.message),
+  );
+});
+
+test("401 e 403 lidos de response.status", async () => {
+  await assert.rejects(
+    run(fakeContext({ error: Object.assign(new Error("x"), { response: { status: 403 } }) })),
+    /read_dashboard/,
+  );
+});
+
+test("erros de validação são NodeOperationError", async () => {
+  for (const parameters of [
+    { companySlug: " " },
+    { beginDate: "ontem" },
+    { beginDate: "2026-12-10", endDate: "2026-12-01" },
+  ]) {
+    await assert.rejects(
+      runOperation(fakeContext({ parameters, response: "" })),
+      (e) => e instanceof NodeOperationError,
+    );
+  }
 });
 
 test("401 com continueOnFail devolve 1 item com error", async () => {

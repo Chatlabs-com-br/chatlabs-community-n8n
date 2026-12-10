@@ -1,4 +1,4 @@
-import { IExecuteFunctions, INodeProperties, IDataObject } from "n8n-workflow";
+import { IExecuteFunctions, INodeProperties, IDataObject, NodeOperationError } from "n8n-workflow";
 import * as listSends from "./listSends";
 
 export const operationOptions: INodeProperties = {
@@ -27,5 +27,5 @@ export async function execute(
   headers: Record<string, string>,
 ): Promise<IDataObject[]> {
   if (operation === "listSends") return listSends.execute(context, i, baseUrl, headers);
-  throw new Error(`Operação desconhecida: ${operation}`);
+  throw new NodeOperationError(context.getNode(), `Operação desconhecida: ${operation}`);
 }

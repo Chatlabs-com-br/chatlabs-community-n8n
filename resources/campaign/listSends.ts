@@ -1,4 +1,10 @@
-import { IExecuteFunctions, INodeProperties, IDataObject } from "n8n-workflow";
+import {
+  IExecuteFunctions,
+  INode,
+  INodeProperties,
+  IDataObject,
+  NodeOperationError,
+} from "n8n-workflow";
 import { normalizeRows, parseCsv } from "./csv";
 
 const show = { resource: ["campaign"], operation: ["listSends"] };
@@ -23,7 +29,7 @@ export const fields: INodeProperties[] = [
     default: "",
     placeholder: "2026-12-09",
     description:
-      "Formato yyyy-mm-dd (UTC). Aceita também data ISO ou data de expressão. Intervalos grandes geram muitos itens",
+      "Formato yyyy-mm-dd. Data com hora, ISO ou de expressão ($now, $today) vira o dia no fuso do workflow. Intervalos grandes geram muitos itens",
   },
   {
     displayName: "Data Final",
@@ -34,46 +40,86 @@ export const fields: INodeProperties[] = [
     default: "",
     placeholder: "2026-12-10",
     description:
-      "Formato yyyy-mm-dd (UTC), inclusiva. Deve ser maior ou igual à data inicial",
+      "Formato yyyy-mm-dd, inclusiva (mesma regra de fuso da data inicial). Deve ser maior ou igual à data inicial",
   },
 ];
 
-// Datas Date e DateTime (Luxon) são convertidas para UTC e cortadas em yyyy-mm-dd, a mesma
-// regra do texto ISO com "Z". O fuso da instância n8n não influencia o dia enviado à API.
-function toDay(value: unknown, label: string): string {
-  let raw: string;
-  if (value instanceof Date) {
-    raw = Number.isNaN(value.getTime()) ? "" : value.toISOString();
-  } else if (value && typeof (value as { toISO?: unknown }).toISO === "function") {
-    // Luxon DateTime: converte para UTC antes de cortar o dia (mesma regra do Date).
-    const dt = value as { toISO: () => string; toUTC?: () => { toISO: () => string } };
-    raw = String((typeof dt.toUTC === "function" ? dt.toUTC() : dt).toISO());
-  } else {
-    raw = String(value ?? "").trim();
-  }
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
-  if (match) {
-    const [, y, m, d] = match;
-    const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-    if (
-      date.getUTCFullYear() === Number(y) &&
-      date.getUTCMonth() === Number(m) - 1 &&
-      date.getUTCDate() === Number(d)
-    ) {
-      return `${y}-${m}-${d}`;
-    }
-  }
-  throw new Error(`${label} inválida: use o formato yyyy-mm-dd.`);
+// Regra única para qualquer entrada (texto ISO com ou sem fuso, Date, DateTime do Luxon):
+// converte para o instante, olha o dia no fuso do workflow n8n (this.getTimezone()) e usa yyyy-MM-dd.
+// Texto só com data (yyyy-MM-dd) passa direto. Texto com hora e sem fuso já está no relógio do workflow,
+// então vale o dia escrito.
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?$/;
+
+function validDay(y: string, m: string, d: string): boolean {
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  return (
+    date.getUTCFullYear() === Number(y) &&
+    date.getUTCMonth() === Number(m) - 1 &&
+    date.getUTCDate() === Number(d)
+  );
 }
 
+function dayInZone(instant: Date, timezone: string, node: INode, label: string): string {
+  try {
+    // "en-CA" formata como yyyy-MM-dd.
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(instant);
+  } catch {
+    throw new NodeOperationError(
+      node,
+      `${label}: não foi possível aplicar o fuso do workflow "${timezone}".`,
+    );
+  }
+}
+
+function invalid(node: INode, label: string): NodeOperationError {
+  return new NodeOperationError(node, `${label} inválida: use o formato yyyy-mm-dd.`);
+}
+
+function toDay(value: unknown, label: string, timezone: string, node: INode): string {
+  let instant: Date | undefined;
+  if (value instanceof Date) {
+    instant = value;
+  } else if (value && typeof (value as { toJSDate?: unknown }).toJSDate === "function") {
+    // Luxon DateTime: toJSDate() devolve o instante; o dia vem do fuso do workflow, não do zone do objeto.
+    instant = (value as { toJSDate: () => Date }).toJSDate();
+  } else {
+    const raw = String(value ?? "").trim();
+    const dateOnly = DATE_ONLY.exec(raw) ?? WALL_CLOCK.exec(raw);
+    if (dateOnly) {
+      const [, y, m, d] = dateOnly;
+      if (!validDay(y, m, d)) throw invalid(node, label);
+      return `${y}-${m}-${d}`;
+    }
+    // Texto com fuso explícito (Z ou ±hh:mm): só aceita se começa com data válida.
+    const head = /^(\d{4})-(\d{2})-(\d{2})T/.exec(raw);
+    if (!head || !validDay(head[1], head[2], head[3])) throw invalid(node, label);
+    instant = new Date(raw);
+  }
+  if (!instant || Number.isNaN(instant.getTime())) throw invalid(node, label);
+  return dayInZone(instant, timezone, node, label);
+}
+
+// Mesmo fallback de statusCodeOf em resources/client/clientTag.ts: lê o código do erro e,
+// sem ele, de "status code NNN" na mensagem.
 function statusOf(error: unknown): number | undefined {
-  const e = error as {
-    httpCode?: string | number;
-    statusCode?: number;
-    response?: { status?: number };
-  };
-  const code = e?.httpCode ?? e?.statusCode ?? e?.response?.status;
-  return code === undefined ? undefined : Number(code);
+  const e = error as
+    | {
+        httpCode?: string | number;
+        statusCode?: number;
+        response?: { status?: number };
+        message?: string;
+      }
+    | undefined;
+  const direct = Number(e?.response?.status ?? e?.statusCode ?? e?.httpCode);
+  if (direct) return direct;
+  const match = /status code (\d{3})/.exec(String(e?.message ?? ""));
+  return match ? Number(match[1]) : undefined;
 }
 
 export async function execute(
@@ -82,13 +128,15 @@ export async function execute(
   baseUrl: string,
   headers: Record<string, string>,
 ): Promise<IDataObject[]> {
+  const node = context.getNode();
   const companySlug = String(context.getNodeParameter("companySlug", i) ?? "").trim();
-  if (!companySlug) throw new Error("O campo Slug da Empresa é obrigatório.");
+  if (!companySlug) throw new NodeOperationError(node, "O campo Slug da Empresa é obrigatório.");
 
-  const beginDate = toDay(context.getNodeParameter("beginDate", i), "Data Inicial");
-  const endDate = toDay(context.getNodeParameter("endDate", i), "Data Final");
+  const timezone = context.getTimezone();
+  const beginDate = toDay(context.getNodeParameter("beginDate", i), "Data Inicial", timezone, node);
+  const endDate = toDay(context.getNodeParameter("endDate", i), "Data Final", timezone, node);
   if (beginDate > endDate) {
-    throw new Error("A data inicial deve ser menor ou igual à data final.");
+    throw new NodeOperationError(node, "A data inicial deve ser menor ou igual à data final.");
   }
 
   let response: unknown;
@@ -104,12 +152,14 @@ export async function execute(
   } catch (error) {
     const status = statusOf(error);
     if (status === 401) {
-      throw new Error(
+      throw new NodeOperationError(
+        node,
         "Não autorizado (401): confira a API Key da credencial chatlabsApi.",
       );
     }
     if (status === 403) {
-      throw new Error(
+      throw new NodeOperationError(
+        node,
         "Acesso negado (403): a credencial precisa da permissão read_dashboard e o company-slug deve ser da mesma empresa do token.",
       );
     }
@@ -117,6 +167,5 @@ export async function execute(
   }
 
   const body = Buffer.isBuffer(response) ? response.toString("utf8") : String(response ?? "");
-  const node = context.getNode();
   return normalizeRows(parseCsv(body, node), node);
 }
