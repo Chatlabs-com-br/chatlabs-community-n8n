@@ -192,6 +192,14 @@ exports.fields = [
         default: "",
         description: "Operador para filtro de última mensagem do admin (opcional)",
     },
+    {
+        displayName: "Incluir Dados do WhatsApp",
+        name: "includeWhatsappInformation",
+        type: "boolean",
+        displayOptions: { show: { resource: ["chat"], operation: ["list"] } },
+        default: false,
+        description: "Envia o header whatsapp-information: true para a resposta incluir whatsappInformation (telefone da empresa). Só vale para chats do canal WhatsApp",
+    },
 ];
 async function execute(context, i, baseUrl, headers) {
     const perPage = context.getNodeParameter("perPage", i);
@@ -223,10 +231,13 @@ async function execute(context, i, baseUrl, headers) {
     const steps = context.getNodeParameter("chatStep", i);
     if (steps && steps.length > 0)
         qs.step = steps.join(",");
+    const headersWithWhatsapp = context.getNodeParameter("includeWhatsappInformation", i, false)
+        ? { ...headers, "whatsapp-information": "true" }
+        : headers;
     return context.helpers.httpRequest({
         method: "GET",
         url: `${baseUrl}/api/chat`,
-        headers,
+        headers: headersWithWhatsapp,
         qs,
         json: true,
     });
