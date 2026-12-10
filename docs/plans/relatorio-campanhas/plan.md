@@ -116,8 +116,8 @@ Campos normalizados (camelCase, em inglês, como o restante do node):
 | `errorDescription` | Descrição Erro | `null` se vazio |
 | `metaStatus` | Status META | código: `sent`, `delivered`, `read`, `failed`, ou `null` |
 | `metaStatusLabel` | Status META | texto como veio |
-| `metaStatusUpdatedAt` | Última Atualização Status | `yyyy-MM-dd HH:mm:ss` como veio |
-| `sentAt` | Data Envio | `yyyy-MM-dd HH:mm:ss` como veio |
+| `metaStatusUpdatedAt` | Última Atualização Status | `yyyy-MM-dd HH:mm:ss` trim, `null` se vazio |
+| `sentAt` | Data Envio | `yyyy-MM-dd HH:mm:ss` trim, `null` se vazio |
 
 O mapeamento coluna→campo é por nome de cabeçalho, com tabela para pt_BR, en_US e es_ES. O mapeamento
 rótulo→código de status também é por idioma. Cabeçalho desconhecido faz a operação falhar com mensagem clara,
@@ -226,7 +226,14 @@ Achado Important:
 - Testes escritos antes do código (TDD) em `csv.test.ts` e `node.test.ts`.
 
 Ajustes aceitos (Nits):
-- Datas: `Date` e Luxon `DateTime` são convertidos para **UTC** (`toUTC()` antes de `toISO()`) e cortados em
-  `yyyy-mm-dd`. Escolha UTC porque é a regra já documentada nos campos e igual à do texto ISO com `Z`. O fuso da
-  instância n8n não muda o dia. Teste: instante 01:30 UTC com DateTime em UTC-3 resulta no mesmo dia do `Date`.
+- Datas (regra única, substitui a decisão de UTC da volta 1): qualquer entrada com hora (texto ISO com ou sem fuso,
+  `Date`, Luxon `DateTime`) vira um instante e depois o dia `yyyy-MM-dd` **no fuso do workflow n8n**
+  (`this.getTimezone()`), via `Intl.DateTimeFormat` (sem dependência nova; n8n-workflow não reexporta Luxon).
+  Texto `yyyy-MM-dd` passa direto; texto com hora e sem fuso vale o dia escrito. Motivo: `$now` e `$today` chegam
+  como DateTime ou texto com o fuso do workflow, e o usuário espera o dia do relógio dele. Testes: `$now` perto da
+  meia-noite em America/Sao_Paulo e o mesmo instante em UTC e Asia/Tokyo.
+- `csv.ts`: aspas não fechadas no fim do corpo dão `NodeOperationError`. `statusOf` usa o mesmo fallback de
+  `statusCodeOf` (`status code NNN` na mensagem). Erros novos usam só `NodeOperationError`.
+- `sentAt` e `metaStatusUpdatedAt` passam por trim e viram `null` se vazios (`text()`). Decisão: manter. O plano dizia
+  "como veio", mas espaço nas pontas do CSV não tem significado e `null` para vazio é coerente com as outras colunas.
 - README: aviso de que intervalos longos trazem tudo para a memória; recomenda intervalos curtos.
