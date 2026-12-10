@@ -142,6 +142,43 @@ test("data como objeto Date é aceita", async () => {
   assert.equal(calls[0].qs.beginDate, "2026-12-09");
 });
 
+// Luxon DateTime falso: toISO() sai no fuso da instância; toUTC() converte para UTC.
+function fakeDateTime(utcIso: string, offsetHours: number) {
+  const local = new Date(new Date(utcIso).getTime() + offsetHours * 3600000);
+  const sign = offsetHours < 0 ? "-" : "+";
+  const hh = String(Math.abs(offsetHours)).padStart(2, "0");
+  const toISO = () => `${local.toISOString().slice(0, -1)}${sign}${hh}:00`;
+  return { toISO, toUTC: () => fakeDateTime(utcIso, 0), isLuxonDateTime: true };
+}
+
+test("Date e DateTime do Luxon viram o mesmo dia UTC, mesmo com fuso da instância diferente", async () => {
+  // 2026-12-10 01:30 UTC = 2026-12-09 22:30 em UTC-3
+  const instant = "2026-12-10T01:30:00.000Z";
+  const calls: Call[] = [];
+  await run(
+    fakeContext({
+      calls,
+      parameters: { beginDate: new Date(instant), endDate: fakeDateTime(instant, -3) },
+      response: `${HEADER_PT}\n`,
+    }),
+  );
+  assert.deepEqual(calls[0].qs, { beginDate: "2026-12-10", endDate: "2026-12-10" });
+});
+
+test("corpo com marcador de erro do stream falha com NodeOperationError", async () => {
+  await assert.rejects(
+    run(fakeContext({ response: `${HEADER_PT}\n${ROW1}\n---Error when generating csv file---\n` })),
+    /---Error when generating csv file---|interrompid/,
+  );
+});
+
+test("linha com número de colunas diferente do cabeçalho falha", async () => {
+  await assert.rejects(
+    run(fakeContext({ response: `${HEADER_PT}\nNatal;t1;5511900000000\n` })),
+    /colunas/,
+  );
+});
+
 test("beginDate maior que endDate falha sem chamar a API", async () => {
   const calls: Call[] = [];
   await assert.rejects(

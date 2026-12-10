@@ -212,3 +212,21 @@ listando o cabeçalho recebido.
 Efeito da decisão 5: os campos `campaignName`, `sendStatus` (filtro) e `skipErrors`, o critério de aceite 6 e
 os testes de filtro foram removidos do plano. Os cenários "Filtrar por campanha" e "Ignorar envios com erro" de
 `cenarios.feature` ficam obsoletos e não são implementados.
+
+## Correções da revisão (10/12/2026)
+
+Achado Important:
+- `parseCsv(texto, node)` falha com `NodeOperationError` se o corpo contém `---Error when generating csv file---`
+  (escrito pela API quando o stream falha no meio: `generic-export-csv-stream.use-case.ts:205`). Antes o node
+  devolvia o relatório truncado como se estivesse completo.
+- `normalizeRows(linhas, node)` falha com `NodeOperationError` se uma linha de dados tem número de colunas
+  diferente do cabeçalho, citando o número da linha (contando o cabeçalho). Antes as colunas faltantes viravam
+  campo vazio em silêncio.
+- Cabeçalho inesperado também passa a ser `NodeOperationError`.
+- Testes escritos antes do código (TDD) em `csv.test.ts` e `node.test.ts`.
+
+Ajustes aceitos (Nits):
+- Datas: `Date` e Luxon `DateTime` são convertidos para **UTC** (`toUTC()` antes de `toISO()`) e cortados em
+  `yyyy-mm-dd`. Escolha UTC porque é a regra já documentada nos campos e igual à do texto ISO com `Z`. O fuso da
+  instância n8n não muda o dia. Teste: instante 01:30 UTC com DateTime em UTC-3 resulta no mesmo dia do `Date`.
+- README: aviso de que intervalos longos trazem tudo para a memória; recomenda intervalos curtos.

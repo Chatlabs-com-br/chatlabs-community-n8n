@@ -24,7 +24,10 @@ Node principal com suporte a 6 recursos e suas respectivas operações:
 Campos: **Slug da Empresa** (header `company-slug`, deve ser da empresa do token), **Data Inicial** e **Data Final** (`yyyy-mm-dd`, UTC, inclusivas; também aceita data ISO).
 
 - A credencial `chatlabsApi` precisa da permissão `read_dashboard`. Sem ela a API responde 403.
-- A rota devolve CSV, sem paginação. O node faz o parse e gera um item por envio. Intervalos grandes geram muitos itens, e período sem envios não gera item.
+- A rota devolve CSV, sem paginação. O node faz o parse e gera um item por envio. Período sem envios não gera item.
+- **Atenção à memória:** o CSV inteiro é baixado e convertido em itens na memória do n8n, sem paginação nem streaming. Intervalos longos podem estourar a memória da instância. Prefira intervalos curtos (por exemplo, um dia ou uma semana) e percorra períodos maiores em várias execuções.
+- **Datas:** valores de data (`Date` ou Luxon `DateTime`) são convertidos para UTC antes de virar `yyyy-mm-dd`; o fuso da instância n8n não muda o dia enviado.
+- O node falha com erro claro se alguma linha do CSV tiver número de colunas diferente do cabeçalho ou se a API interromper a geração (marcador `---Error when generating csv file---`), em vez de devolver um relatório incompleto.
 - Saída: `campaign`, `template`, `senderPhone`, `protocol`, `contactName`, `phone`, `sendStatus` (código: `inQueue`, `started`, `finished`, `canceled`, `error`), `sendStatusLabel`, `sendError`, `errorCode`, `errorDescription`, `metaStatus` (`sent`, `delivered`, `read`, `failed`), `metaStatusLabel`, `metaStatusUpdatedAt`, `sentAt`.
 - Funciona com empresas em pt_BR, en_US e es_ES. `sentAt` vem sem fuso, no fuso do servidor.
 - Sem filtros no node: filtre por campanha, status ou erro no workflow.

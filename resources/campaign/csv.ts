@@ -1,8 +1,19 @@
-import { IDataObject } from "n8n-workflow";
+import { IDataObject, INode, NodeOperationError } from "n8n-workflow";
+
+// Texto que a API escreve no corpo quando o stream do CSV falha no meio
+// (chatlabs-api-main: generic-export-csv-stream.use-case.ts).
+const STREAM_ERROR_MARKER = "---Error when generating csv file---";
 
 // Lê o CSV do relatório de campanhas: BOM opcional, separador ";", aspas com "" e
 // quebra de linha dentro de aspas. Linhas totalmente vazias são ignoradas.
-export function parseCsv(text: string): string[][] {
+// Falha se o corpo contém o marcador de erro do stream (relatório incompleto).
+export function parseCsv(text: string, node: INode): string[][] {
+  if (text.includes(STREAM_ERROR_MARKER)) {
+    throw new NodeOperationError(
+      node,
+      `A API interrompeu a geração do CSV (marcador "${STREAM_ERROR_MARKER}" no corpo). O relatório está incompleto: tente um intervalo menor ou repita a execução.`,
+    );
+  }
   const input = text.replace(/^﻿/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -182,16 +193,25 @@ const digits = (value: string | undefined): string =>
   (value ?? "").replace(/\D/g, "");
 
 // Converte as linhas do CSV (a primeira é o cabeçalho) em itens normalizados.
-export function normalizeRows(rows: string[][]): IDataObject[] {
+export function normalizeRows(rows: string[][], node: INode): IDataObject[] {
   if (rows.length === 0) return [];
 
   const [header, ...lines] = rows;
   const language = findLanguage(header);
   if (!language) {
-    throw new Error(
+    throw new NodeOperationError(
+      node,
       `Cabeçalho inesperado no relatório de campanhas. Recebido: ${header.join(";")}`,
     );
   }
+  lines.forEach((line, n) => {
+    if (line.length !== header.length) {
+      throw new NodeOperationError(
+        node,
+        `CSV inválido: a linha ${n + 2} (contando o cabeçalho) tem ${line.length} colunas, mas o cabeçalho tem ${header.length}. O relatório pode estar truncado ou corrompido.`,
+      );
+    }
+  });
 
   const index = {} as Record<Column, number>;
   const names = header.map((name) => name.trim());

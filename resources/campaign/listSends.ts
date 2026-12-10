@@ -38,12 +38,16 @@ export const fields: INodeProperties[] = [
   },
 ];
 
+// Datas Date e DateTime (Luxon) são convertidas para UTC e cortadas em yyyy-mm-dd, a mesma
+// regra do texto ISO com "Z". O fuso da instância n8n não influencia o dia enviado à API.
 function toDay(value: unknown, label: string): string {
   let raw: string;
   if (value instanceof Date) {
     raw = Number.isNaN(value.getTime()) ? "" : value.toISOString();
   } else if (value && typeof (value as { toISO?: unknown }).toISO === "function") {
-    raw = String((value as { toISO: () => string }).toISO());
+    // Luxon DateTime: converte para UTC antes de cortar o dia (mesma regra do Date).
+    const dt = value as { toISO: () => string; toUTC?: () => { toISO: () => string } };
+    raw = String((typeof dt.toUTC === "function" ? dt.toUTC() : dt).toISO());
   } else {
     raw = String(value ?? "").trim();
   }
@@ -113,5 +117,6 @@ export async function execute(
   }
 
   const body = Buffer.isBuffer(response) ? response.toString("utf8") : String(response ?? "");
-  return normalizeRows(parseCsv(body));
+  const node = context.getNode();
+  return normalizeRows(parseCsv(body, node), node);
 }
