@@ -56,6 +56,12 @@ export function parseCsv(text: string, node: INode): string[][] {
       field += char;
     }
   }
+  if (inQuotes) {
+    throw new NodeOperationError(
+      node,
+      "O CSV termina dentro de aspas não fechadas: o corpo foi cortado e o relatório está incompleto. Tente um intervalo menor ou repita a execução.",
+    );
+  }
   if (field !== "" || row.length > 0) endRow();
   return rows;
 }

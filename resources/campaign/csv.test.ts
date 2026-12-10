@@ -188,6 +188,17 @@ test("parseCsv detecta o marcador mesmo colado ao fim de uma linha", () => {
   );
 });
 
+test("parseCsv falha com NodeOperationError quando o corpo termina dentro de aspas não fechadas", () => {
+  assert.throws(
+    () => parse(`a;b\n1;"2026-12-0`),
+    (error: unknown) => error instanceof NodeOperationError && /aspas/.test(error.message),
+  );
+});
+
+test("parseCsv aceita aspas fechadas no fim do corpo", () => {
+  assert.deepEqual(parse(`a;b\n1;"2"`), [["a", "b"], ["1", "2"]]);
+});
+
 test("normalizeRows falha com NodeOperationError quando a linha tem menos colunas que o cabeçalho", () => {
   const rows = parse(`${HEADER_PT}\nNatal;t1;5511900000000\n`);
   assert.throws(
